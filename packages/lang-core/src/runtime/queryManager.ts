@@ -118,12 +118,14 @@ interface CacheEntry {
 function stableStringify(value: unknown): string {
   return JSON.stringify(value, (_key: string, val: unknown) => {
     if (val && typeof val === "object" && !Array.isArray(val)) {
-      const sorted: Record<string, unknown> = {};
+      const sorted: Record<string, unknown> = Object.create(null);
       for (const k of Object.keys(val as object).sort()) {
         sorted[k] = (val as any)[k];
       }
       return sorted;
     }
+    // Escape strings so user values cannot collide with the special-value markers below.
+    if (typeof val === "string") return "__string__" + val;
     // Values JSON drops or merges
     if (val === undefined) return "__undefined__";
     if (typeof val === "number") {
