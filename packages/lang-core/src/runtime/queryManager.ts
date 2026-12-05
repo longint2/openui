@@ -88,7 +88,6 @@ interface QueryEntry {
   defaults: unknown;
   cacheKey: string;
   prevCacheKey?: string;
-  loading: boolean;
   everFetched: boolean;
   refreshInterval: number;
   timer?: ReturnType<typeof setInterval>;
@@ -201,7 +200,9 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       out[sid] = getResult(sid);
       if (isPending(sid)) {
         out.__openui_loading.push(sid);
-        if (q.everFetched) out.__openui_refetching.push(sid);
+        if (q.everFetched || cache.get(q.cacheKey)?.data !== undefined) {
+          out.__openui_refetching.push(sid);
+        }
       }
       if (q.error) out.__openui_errors.push(q.error);
     }
@@ -250,7 +251,6 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
     } else {
       entry.inFlight = true;
     }
-    q.loading = true;
     rebuildSnapshot();
     notify();
 
@@ -305,7 +305,6 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       entry.inFlight = false;
       const current = queries.get(statementId);
       if (current && current.cacheKey === fetchKey) {
-        current.loading = false;
         if (rebuildSnapshot()) notify();
         if (current.needsRefetch) {
           current.needsRefetch = false;
@@ -411,7 +410,6 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
           args: node.args,
           defaults: node.defaults,
           cacheKey,
-          loading: false,
           everFetched: false,
           refreshInterval: 0,
           needsRefetch: false,
@@ -465,9 +463,12 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
   /** Loading, or waiting on a pending query. */
   function isPending(statementId: string, seen = new Set<string>()): boolean {
     const q = queries.get(statementId);
-    if (!q || seen.has(statementId)) return false;
+    if (disposed || !q || seen.has(statementId)) return false;
     seen.add(statementId);
-    return q.loading || (!!q.waiting && (q.waitFor ?? []).some((dep) => isPending(dep, seen)));
+    return (
+      !!cache.get(q.cacheKey)?.inFlight ||
+      (!!q.waiting && (q.waitFor ?? []).some((dep) => isPending(dep, seen)))
+    );
   }
 
   function getResult(statementId: string): unknown {
@@ -487,8 +488,8 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
   }
 
   function isAnyLoading(): boolean {
-    for (const q of queries.values()) {
-      if (q.loading) return true;
+    for (const sid of queries.keys()) {
+      if (isPending(sid)) return true;
     }
     return false;
   }
@@ -645,7 +646,6 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
         q.timer = undefined;
       }
       q.refreshInterval = 0;
-      q.loading = false;
       q.needsRefetch = false;
     }
     mutations.clear();
