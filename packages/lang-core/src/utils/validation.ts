@@ -136,7 +136,14 @@ export function validate(
   customValidators?: Record<string, ValidatorFn>,
 ): string | undefined {
   for (const rule of rules) {
-    const validator = customValidators?.[rule.type] ?? builtInValidators[rule.type];
+    const custom =
+      customValidators && Object.hasOwn(customValidators, rule.type)
+        ? customValidators[rule.type]
+        : undefined;
+    const builtin = Object.hasOwn(builtInValidators, rule.type)
+      ? builtInValidators[rule.type]
+      : undefined;
+    const validator = custom ?? builtin;
     if (!validator) {
       console.warn(`[openui] Unknown validation rule type: "${rule.type}"`);
       continue;
