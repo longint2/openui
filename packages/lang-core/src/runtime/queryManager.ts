@@ -92,7 +92,6 @@ interface QueryEntry {
   everFetched: boolean;
   refreshInterval: number;
   timer?: ReturnType<typeof setInterval>;
-  needsRefetch: boolean;
   /** A query in waitFor has no result yet. */
   waiting?: boolean;
   waitFor?: string[];
@@ -108,6 +107,8 @@ interface MutationEntry {
 interface CacheEntry {
   data: unknown;
   inFlight: boolean;
+  /** One queued refresh shared by every consumer of this request. */
+  needsRefetch?: boolean;
   /** The last fetch failed; refetched only on invalidate or refresh. */
   failed?: boolean;
 }
@@ -307,12 +308,13 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       if (current && current.cacheKey === fetchKey) {
         current.loading = false;
         if (rebuildSnapshot()) notify();
-        if (current.needsRefetch) {
-          current.needsRefetch = false;
-          executeFetch(current.cacheKey, statementId);
-        }
       } else {
         if (rebuildSnapshot()) notify();
+      }
+      if (!disposed && cache.get(fetchKey) === entry && entry.needsRefetch) {
+        entry.needsRefetch = false;
+        const consumer = [...queries].find(([, q]) => q.cacheKey === fetchKey && !q.waiting);
+        if (consumer) executeFetch(fetchKey, consumer[0]);
       }
       reevaluateReaders();
     }
@@ -414,7 +416,6 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
           loading: false,
           everFetched: false,
           refreshInterval: 0,
-          needsRefetch: false,
         });
       }
 
@@ -500,13 +501,15 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       ? statementIds.filter((sid) => queries.has(sid))
       : [...queries.keys()];
 
+    const invalidatedKeys = new Set<string>();
     for (const sid of targets) {
       const q = queries.get(sid);
       // A waiting query runs when its inputs arrive
-      if (!q || q.waiting) continue;
+      if (!q || q.waiting || invalidatedKeys.has(q.cacheKey)) continue;
+      invalidatedKeys.add(q.cacheKey);
       const entry = cache.get(q.cacheKey);
       if (entry?.inFlight) {
-        q.needsRefetch = true;
+        entry.needsRefetch = true;
       } else {
         executeFetch(q.cacheKey, sid);
       }
@@ -646,8 +649,8 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       }
       q.refreshInterval = 0;
       q.loading = false;
-      q.needsRefetch = false;
     }
+    for (const entry of cache.values()) entry.needsRefetch = false;
     mutations.clear();
   }
 
