@@ -41,7 +41,12 @@ interface Section {
 
 // Same bytes as URLSearchParams, which React Native only partly implements.
 const encode = (s: string) =>
-  encodeURIComponent(s)
+  encodeURIComponent(
+    // URLSearchParams converts lone UTF-16 surrogates to the replacement character.
+    s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (c) =>
+      c.length === 2 ? c : "\uFFFD",
+    ),
+  )
     .replace(/[!'()~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
     .replace(/%20/g, "+");
 
@@ -54,13 +59,13 @@ const decode = (s: string) => {
 };
 
 function readAttributes(query = ""): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out = new Map<string, string>();
   for (const pair of query.split("&")) {
     const eq = pair.indexOf("=");
     const key = decode(eq === -1 ? pair : pair.slice(0, eq));
-    if (key) out[key] = eq === -1 ? "" : decode(pair.slice(eq + 1));
+    if (key) out.set(key, eq === -1 ? "" : decode(pair.slice(eq + 1)));
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 /** Splits a stored message into its content, context, attributes and end flag. */
