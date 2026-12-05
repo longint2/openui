@@ -33,9 +33,10 @@ export function resolveStateField<T = unknown>(
     };
   }
 
+  const fieldValue = fieldGetter(name);
   return {
     name,
-    value: (fieldGetter(name) ?? bindingValue) as T,
+    value: (fieldValue === undefined ? bindingValue : fieldValue) as T,
     setValue: (value: T) => fieldSetter(name, value),
     isReactive: false,
   };
