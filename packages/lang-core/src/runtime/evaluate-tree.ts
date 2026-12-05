@@ -41,7 +41,7 @@ export function evaluateElementProps(el: ElementNode, evalCtx: EvalContext): Ele
 
   const schemaCtx: SchemaContext = { library: evalCtx.library };
   const def = evalCtx.library.components[el.typeName];
-  const evaluated: Record<string, unknown> = {};
+  const evaluated: Record<string, unknown> = { ...el.props };
 
   let key = "";
   const report = (msg: string) => {

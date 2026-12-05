@@ -136,7 +136,7 @@ export function evaluate(
       // Without schema context: preserve StateRef as AST for evaluate-tree to handle.
       if (node.mappedProps) {
         const def = schemaCtx?.library.components[node.name];
-        const props: Record<string, unknown> = {};
+        const props: Record<string, unknown> = { ...node.mappedProps };
         for (const [key, val] of Object.entries(node.mappedProps)) {
           const propSchema = def?.props?.shape?.[key];
           if (val.k === "StateRef" && propSchema && isReactiveSchema(propSchema)) {
@@ -303,7 +303,7 @@ function evaluateElementInline(
 ): ElementNode {
   if (el.hasDynamicProps === false) return el;
   const def = schemaCtx.library.components[el.typeName];
-  const evaluated: Record<string, unknown> = {};
+  const evaluated: Record<string, unknown> = { ...el.props };
 
   for (const [key, value] of Object.entries(el.props)) {
     const propSchema = def?.props?.shape?.[key];
