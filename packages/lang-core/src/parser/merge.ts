@@ -48,9 +48,10 @@ function gcUnreachable(
   const rootAst = asts.get(rootId);
   if (!rootAst) return; // no root → can't GC
 
-  // BFS from root to find all reachable statements
-  const reachable = new Set<string>([rootId]);
-  const queue: string[] = [rootId];
+  // State declarations are retained too, so traverse their initializers as GC roots.
+  const roots = [rootId, ...order.filter((id) => id.startsWith("$"))];
+  const reachable = new Set<string>(roots);
+  const queue = [...roots];
 
   while (queue.length > 0) {
     const id = queue.pop()!;
@@ -66,11 +67,6 @@ function gcUnreachable(
         queue.push(ref);
       }
     }
-  }
-
-  // Keep $state variables — they're bound at runtime, not via Ref
-  for (const id of order) {
-    if (id.startsWith("$")) reachable.add(id);
   }
 
   // Remove unreachable statements
