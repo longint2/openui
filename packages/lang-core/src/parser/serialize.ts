@@ -270,6 +270,10 @@ export function jsonToOpenUI(
   // Serialize root — this recursively registers all child statements
   const rootExpr = serializeElementExpr(json, paramMap, collector);
   const rootId = json.statementId || "root";
+  // State values can register named components too; collect them before emitting statements.
+  const stateLines = options?.stateDeclarations
+    ? serializeStateDeclarations(options.stateDeclarations, paramMap, collector)
+    : [];
 
   // Build output: root first, then children (depth-first post-order), then state
   const lines: string[] = [];
@@ -285,10 +289,7 @@ export function jsonToOpenUI(
   }
 
   // State declarations
-  if (options?.stateDeclarations) {
-    const stateLines = serializeStateDeclarations(options.stateDeclarations, paramMap, collector);
-    lines.push(...stateLines);
-  }
+  lines.push(...stateLines);
 
   return lines.join("\n");
 }
