@@ -108,6 +108,8 @@ interface MutationEntry {
 interface CacheEntry {
   data: unknown;
   inFlight: boolean;
+  /** Failure details shared by current and future consumers of this key. */
+  error?: Omit<OpenUIError, "statementId">;
   /** The last fetch failed; refetched only on invalidate or refresh. */
   failed?: boolean;
 }
@@ -266,6 +268,7 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
 
       entry.data = data ?? null;
       entry.failed = false;
+      entry.error = undefined;
       current.everFetched = true;
       for (const q of queries.values()) if (q.cacheKey === fetchKey) q.error = undefined;
 
@@ -295,9 +298,10 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
                 message: `Query "${toolName}" failed: ${err instanceof Error ? err.message : String(err)}`,
               };
       // Every query on this key shares the failure
+      entry.error = { source: "query", component: "Query", toolName, ...failure };
       for (const [sid, q] of queries) {
         if (q.cacheKey !== fetchKey) continue;
-        q.error = { source: "query", statementId: sid, component: "Query", toolName, ...failure };
+        q.error = { ...entry.error, statementId: sid };
         entry.failed = true;
       }
       console.error(`Query "${toolName}" failed:`, err);
@@ -421,10 +425,11 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       const q = queries.get(node.statementId)!;
 
       q.waitFor = node.waitFor;
+      const entry = cache.get(cacheKey);
+      q.error = entry?.error ? { ...entry.error, statementId: node.statementId } : undefined;
       q.waiting = node.waitFor?.some((dep) => getData(dep) === undefined) ?? false;
       if (q.waiting) continue;
 
-      const entry = cache.get(cacheKey);
       const settled = entry && (entry.data !== undefined || entry.failed);
       if (toolProvider && !settled && !entry?.inFlight) {
         executeFetch(cacheKey, node.statementId);
