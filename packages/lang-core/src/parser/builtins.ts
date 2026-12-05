@@ -373,7 +373,7 @@ export const RESERVED_CALLS = { Query: "Query", Mutation: "Mutation" } as const;
 
 /** Check if a name is a reserved statement call (Query, Mutation) */
 export function isReservedCall(name: string): boolean {
-  return name in RESERVED_CALLS;
+  return Object.hasOwn(RESERVED_CALLS, name);
 }
 
 export { toNumber };

@@ -103,7 +103,7 @@ export function evaluate(
     // ── Component ─────────────────────────────────────────────────────────
     case "Comp": {
       // Built-ins coerce their args, so they skip validation. Lazy ones get them unevaluated.
-      const builtin = BUILTINS[node.name];
+      const builtin = Object.hasOwn(BUILTINS, node.name) ? BUILTINS[node.name] : undefined;
       if (builtin) {
         if (builtin.lazy) return evaluateLazyBuiltin(node.name, node.args, context, schemaCtx);
         return builtin.fn!(evaluateArgs(node, context));

@@ -151,7 +151,7 @@ function buildCallSpecs(
 ): Record<string, ComponentPromptSpec> | undefined {
   const entries = Object.entries(calls);
   if (!entries.length) return undefined;
-  const specs: Record<string, ComponentPromptSpec> = {};
+  const specs: Record<string, ComponentPromptSpec> = Object.create(null);
   for (const [name, def] of entries) {
     specs[name] = {
       signature: schemaSignature(name, def.params, "returns" in def ? def.returns : undefined, reg),
@@ -282,12 +282,12 @@ export function createLibrary<C = unknown, A extends AnyAction = never>(
     }
     names.add(name);
   };
-  const functionsRecord: Record<string, DefinedFunction<any, any>> = {};
+  const functionsRecord: Record<string, DefinedFunction<any, any>> = Object.create(null);
   for (const fn of input.functions ?? []) {
     claim("Function", fn.name);
     functionsRecord[fn.name] = fn;
   }
-  const actionsRecord: Record<string, DefinedAction<any>> = {};
+  const actionsRecord: Record<string, DefinedAction<any>> = Object.create(null);
   for (const action of input.actions ?? []) {
     claim("Action", action.name);
     actionsRecord[action.name] = action;
