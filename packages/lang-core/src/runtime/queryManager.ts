@@ -526,9 +526,10 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       const existing = mutations.get(node.statementId);
       if (existing) {
         if (existing.toolName !== node.toolName) {
-          existing.toolName = node.toolName;
-          existing.result = { status: "idle", data: null, error: null };
-          existing.error = undefined;
+          mutations.set(node.statementId, {
+            toolName: node.toolName,
+            result: { status: "idle", data: null, error: null },
+          });
         }
       } else {
         mutations.set(node.statementId, {
@@ -562,12 +563,12 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
     let success = false;
     try {
       const data = await toolProvider.callTool(m.toolName, evaluatedArgs);
-      if (disposed || gen !== generation) return false;
+      if (disposed || gen !== generation || mutations.get(statementId) !== m) return false;
       m.result = { status: "success", data };
       m.error = undefined;
       success = true;
     } catch (err) {
-      if (disposed || gen !== generation) return false;
+      if (disposed || gen !== generation || mutations.get(statementId) !== m) return false;
       const msg = err instanceof Error ? err.message : String(err);
       m.result = { status: "error", error: msg };
       if (err instanceof ToolNotFoundError) {
