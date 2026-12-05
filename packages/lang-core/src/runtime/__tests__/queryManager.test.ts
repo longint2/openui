@@ -18,6 +18,92 @@ async function flushMicrotasks() {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
+function deferredResult() {
+  let resolve!: (value: unknown) => void;
+  const promise = new Promise<unknown>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+describe("QueryManager shared results", () => {
+  it.each(["removed", "changed"])(
+    "keeps a shared result when the initiating query is %s",
+    async (change) => {
+      const first = deferredResult();
+      const second = deferredResult();
+      const callTool = vi
+        .fn()
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const qm = createQueryManager({ callTool });
+      const q1 = node("q1");
+      const q2 = node("q2");
+
+      qm.evaluateQueries([q1, q2]);
+      expect(callTool).toHaveBeenCalledTimes(1);
+
+      const changed = { ...q1, args: { page: 2 } };
+      qm.evaluateQueries(change === "removed" ? [q2] : [changed, q2]);
+      first.resolve({ page: 1 });
+      await flushMicrotasks();
+
+      expect(qm.getResult("q2")).toEqual({ page: 1 });
+      expect(qm.getSnapshot().q2).toEqual({ page: 1 });
+      expect(qm.isLoading("q2")).toBe(false);
+      if (change === "changed") {
+        expect(qm.isLoading("q1")).toBe(true);
+        second.resolve({ page: 2 });
+        await flushMicrotasks();
+        expect(qm.getResult("q1")).toEqual({ page: 2 });
+        expect(qm.getResult("q2")).toEqual({ page: 1 });
+      }
+      qm.dispose();
+    },
+  );
+
+  it("does not publish a result after its only query changes arguments", async () => {
+    const first = deferredResult();
+    const second = deferredResult();
+    const callTool = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const qm = createQueryManager({ callTool });
+    const q = node("q");
+    qm.evaluateQueries([q]);
+    qm.evaluateQueries([{ ...q, args: { page: 2 } }]);
+    first.resolve({ page: 1 });
+    await flushMicrotasks();
+    expect(qm.getResult("q")).toEqual({});
+    expect(qm.isLoading("q")).toBe(true);
+
+    second.resolve({ page: 2 });
+    await flushMicrotasks();
+    expect(qm.getResult("q")).toEqual({ page: 2 });
+    qm.dispose();
+  });
+
+  it("does not attach an evicted response to a new query with the same key", async () => {
+    const first = deferredResult();
+    const second = deferredResult();
+    const callTool = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const qm = createQueryManager({ callTool });
+    qm.evaluateQueries([node("q1")]);
+    qm.evaluateQueries([]);
+    qm.evaluateQueries([node("q2")]);
+    expect(callTool).toHaveBeenCalledTimes(2);
+
+    first.resolve({ old: true });
+    await flushMicrotasks();
+    expect(qm.getResult("q2")).toEqual({});
+    expect(qm.getSnapshot().__openui_loading).toEqual(["q2"]);
+    expect(qm.getSnapshot().__openui_refetching).toEqual([]);
+
+    second.resolve({ fresh: true });
+    await flushMicrotasks();
+    expect(qm.getResult("q2")).toEqual({ fresh: true });
+    qm.dispose();
+  });
+});
+
 describe("QueryManager refresh interval lifecycle", () => {
   beforeEach(() => {
     vi.useFakeTimers();

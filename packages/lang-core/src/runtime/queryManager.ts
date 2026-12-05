@@ -237,7 +237,7 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
     const q = queries.get(statementId);
     if (!q) return;
 
-    // If the query's key changes while in flight, this fetch is stale.
+    // The result belongs to every query sharing this cache key.
     const fetchKey = cacheKey;
     const toolName = q.toolName;
     const args = q.args;
@@ -256,24 +256,23 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
 
     try {
       const data = await toolProvider.callTool(toolName, (args as Record<string, unknown>) ?? {});
-      if (disposed) return;
-      // Stale: the query was removed or its key changed
-      const current = queries.get(statementId);
-      if (!current || current.cacheKey !== fetchKey) {
-        entry.inFlight = false;
-        return;
-      }
+      if (disposed || cache.get(fetchKey) !== entry) return;
+      // The initiating query may have gone away while another still needs this result.
+      const consumers = [...queries.values()].filter((query) => query.cacheKey === fetchKey);
+      if (consumers.length === 0) return;
 
       entry.data = data ?? null;
       entry.failed = false;
-      current.everFetched = true;
-      for (const q of queries.values()) if (q.cacheKey === fetchKey) q.error = undefined;
+      for (const current of consumers) {
+        current.everFetched = true;
+        current.error = undefined;
 
-      // Clear prevCacheKey first so cleanup does not see it as in use
-      if (current.prevCacheKey && current.prevCacheKey !== fetchKey) {
-        const prevKey = current.prevCacheKey;
-        current.prevCacheKey = undefined;
-        cleanupCacheEntry(prevKey);
+        // Clear prevCacheKey first so cleanup does not see it as in use
+        if (current.prevCacheKey && current.prevCacheKey !== fetchKey) {
+          const prevKey = current.prevCacheKey;
+          current.prevCacheKey = undefined;
+          cleanupCacheEntry(prevKey);
+        }
       }
     } catch (err) {
       const failure =
