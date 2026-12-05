@@ -12,6 +12,12 @@ export interface Store {
   dispose(): void;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 export function createStore(): Store {
   const state = new Map<string, unknown>();
   // Keys still holding their declared default; a later parse may replace it.
@@ -38,25 +44,24 @@ export function createStore(): Store {
     if (options?.pristine) pristine.add(name);
     else pristine.delete(name);
     const existing = state.get(name);
-    if (Object.is(existing, value)) return;
+    if (state.has(name) && Object.is(existing, value)) return;
     // Shallow-compare plain objects (form data)
     if (
-      value &&
-      existing &&
-      typeof value === "object" &&
-      typeof existing === "object" &&
-      !Array.isArray(value) &&
-      !Array.isArray(existing)
+      isPlainObject(value) &&
+      isPlainObject(existing) &&
+      Object.getPrototypeOf(value) === Object.getPrototypeOf(existing)
     ) {
       const nk = Object.keys(value as Record<string, unknown>);
       const ok = Object.keys(existing as Record<string, unknown>);
       if (
         nk.length === ok.length &&
-        nk.every((k) =>
-          Object.is(
-            (value as Record<string, unknown>)[k],
-            (existing as Record<string, unknown>)[k],
-          ),
+        nk.every(
+          (k) =>
+            Object.hasOwn(existing, k) &&
+            Object.is(
+              (value as Record<string, unknown>)[k],
+              (existing as Record<string, unknown>)[k],
+            ),
         )
       ) {
         return;
