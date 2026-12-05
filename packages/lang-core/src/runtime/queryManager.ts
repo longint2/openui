@@ -114,6 +114,37 @@ interface CacheEntry {
 
 // ── Utilities ────────────────────────────────────────────────────────────────
 
+/** Compare snapshot data without JSON's lossy coercions or serialization failures. */
+function sameSnapshotValue(
+  left: unknown,
+  right: unknown,
+  seen = new WeakMap<object, WeakSet<object>>(),
+): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const proto = Object.getPrototypeOf(left);
+  if (proto !== Object.getPrototypeOf(right)) return false;
+  if (!Array.isArray(left) && proto !== Object.prototype && proto !== null) return false;
+  if (Array.isArray(left) && left.length !== (right as unknown[]).length) return false;
+  if (seen.get(left)?.has(right)) return true;
+  const matches = seen.get(left) ?? new WeakSet<object>();
+  matches.add(right);
+  seen.set(left, matches);
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(right, key) &&
+        sameSnapshotValue(
+          (left as Record<string, unknown>)[key],
+          (right as Record<string, unknown>)[key],
+          seen,
+        ),
+    )
+  );
+}
+
 /** JSON.stringify with stable key ordering at all nesting levels. */
 function stableStringify(value: unknown): string {
   return JSON.stringify(value, (_key: string, val: unknown) => {
@@ -177,7 +208,6 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
     __openui_refetching: [],
     __openui_errors: [],
   };
-  let snapshotJson = JSON.stringify(snapshot);
   let disposed = false;
   let generation = 0;
 
@@ -211,15 +241,8 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       if (m.error) out.__openui_errors.push(m.error);
     }
 
-    try {
-      const outJson = JSON.stringify(out);
-      if (outJson === snapshotJson) return false;
-      snapshot = out;
-      snapshotJson = outJson;
-    } catch {
-      snapshot = out;
-      snapshotJson = "";
-    }
+    if (sameSnapshotValue(out, snapshot)) return false;
+    snapshot = out;
     return true;
   }
 
