@@ -529,6 +529,18 @@ function substituteRef(node: ASTNode, varName: string, value: unknown): ASTNode 
       };
     case "Comp": {
       const sub = (a: ASTNode) => substituteRef(a, varName, value);
+      if (node.name === "Each" && node.args.length >= 3) {
+        const declaration = node.args[1];
+        const innerName =
+          declaration.k === "Ref" ? declaration.n : declaration.k === "Str" ? declaration.v : null;
+        return {
+          ...node,
+          // The input uses the outer scope; the declaration binds only the template.
+          args: node.args.map((arg, index) =>
+            index === 1 || (index === 2 && innerName === varName) ? arg : sub(arg),
+          ),
+        };
+      }
       const result = { ...node, args: node.args.map(sub) };
       if (node.mappedProps) result.mappedProps = mapValues(node.mappedProps, sub);
       return result;
