@@ -124,13 +124,15 @@ export function serializeASTNode(node: ASTNode, calls: ReadonlyMap<string, CallD
 function operand(node: ASTNode, min: number, calls: ReadonlyMap<string, CallDef>): string {
   const inner = serializeASTNode(node, calls);
   const prec =
-    node.k === "Ternary"
-      ? 1
-      : node.k === "BinOp"
-        ? (PRECEDENCE[node.op] ?? 0)
-        : node.k === "UnaryOp"
-          ? 8
-          : 10;
+    node.k === "Assign"
+      ? 0
+      : node.k === "Ternary"
+        ? 1
+        : node.k === "BinOp"
+          ? (PRECEDENCE[node.op] ?? 0)
+          : node.k === "UnaryOp"
+            ? 8
+            : 10;
   return prec < min ? `(${inner})` : inner;
 }
 
