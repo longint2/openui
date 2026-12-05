@@ -87,7 +87,9 @@ export function evaluate(
 
     // ── State references ──────────────────────────────────────────────────
     case "StateRef":
-      return context.extraScope?.[node.n] ?? context.getState(node.n);
+      return context.extraScope && Object.hasOwn(context.extraScope, node.n)
+        ? context.extraScope[node.n]
+        : context.getState(node.n);
 
     // ── References ────────────────────────────────────────────────────────
     case "Ref":
