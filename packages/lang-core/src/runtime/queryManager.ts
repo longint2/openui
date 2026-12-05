@@ -256,7 +256,7 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
 
     try {
       const data = await toolProvider.callTool(toolName, (args as Record<string, unknown>) ?? {});
-      if (disposed) return;
+      if (disposed || cache.get(fetchKey) !== entry) return;
       // Stale: the query was removed or its key changed
       const current = queries.get(statementId);
       if (!current || current.cacheKey !== fetchKey) {
@@ -276,6 +276,7 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
         cleanupCacheEntry(prevKey);
       }
     } catch (err) {
+      if (disposed || cache.get(fetchKey) !== entry) return;
       const failure =
         err instanceof ToolNotFoundError
           ? {
@@ -303,18 +304,21 @@ export function createQueryManager(toolProvider: ToolProvider | null): QueryMana
       console.error(`Query "${toolName}" failed:`, err);
     } finally {
       entry.inFlight = false;
-      const current = queries.get(statementId);
-      if (current && current.cacheKey === fetchKey) {
-        current.loading = false;
-        if (rebuildSnapshot()) notify();
-        if (current.needsRefetch) {
-          current.needsRefetch = false;
-          executeFetch(current.cacheKey, statementId);
+      // An evicted request must not settle the replacement request's query state.
+      if (!disposed && cache.get(fetchKey) === entry) {
+        const current = queries.get(statementId);
+        if (current && current.cacheKey === fetchKey) {
+          current.loading = false;
+          if (rebuildSnapshot()) notify();
+          if (current.needsRefetch) {
+            current.needsRefetch = false;
+            executeFetch(current.cacheKey, statementId);
+          }
+        } else {
+          if (rebuildSnapshot()) notify();
         }
-      } else {
-        if (rebuildSnapshot()) notify();
+        reevaluateReaders();
       }
-      reevaluateReaders();
     }
   }
 
